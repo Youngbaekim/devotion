@@ -1,8 +1,8 @@
 {
-  "name": "YB Family 매일묵상",
-  "short_name": "매일묵상",
+  "name": "YB 바로가기",
+  "short_name": "YB 바로가기",
   "id": "/devotion/",
-  "description": "YB Family Daily Devotion Links",
+  "description": "YB Shortcuts",
   "start_url": "/devotion/index.html",
   "scope": "/devotion/index.html",
   "display": "standalone",
