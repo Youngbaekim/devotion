@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>티츄 점수판</title>
+<meta name="claude:search" content="티츄(Tichu) 보드게임의 라운드 점수를 계산하고 누적하는 한 화면짜리 점수판입니다. 카드 점수, 원투 피니시, 팀별 티츄·그랜드 보너스를 ±100 단위로 누적해 입력하면 두 팀의 라운드 점수와 누적 점수가 자동으로 계산됩니다. 큰 숫자의 팀별 스코어 카드와 진행 막대, 라운드 기록표가 파스텔 톤의 아기자기한 화면으로 구성됩니다. 카드게임 스코어 계산기, 점수 기록지 역할을 합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday game night, playful but tidy
+   IDEA a jade-green card table with two chip trays, one per team
+   PICTURE two big team score cards, each with its own progress bar to the target
+   COLOUR warm paper ground, jade header band, coral team A, blue team B, gold for the leader
+   TYPE Jua for numbers and titles + Noto Sans KR for controls
+   LAYOUT one column: scoreboard, then one compact input panel ending in the record button, all in the first screen; history below */
+:root{color-scheme:light dark;--bg:light-dark(#fdf6ee,#1a1620);--ink:light-dark(#2b2230,#f3ecf5);--mut:light-dark(#7d6f80,#b3a6b8);--card:light-dark(#ffffff,#251f2c);--line:light-dark(#ecdccc,#3a3142);--jade:light-dark(#14a38b,#0f6f60);--a:light-dark(#ff6f61,#ff8a7d);--b:light-dark(#4c7dff,#7b9dff);--gold:#ffc23d;--as:color-mix(in srgb,var(--a) 13%,var(--card));--bs:color-mix(in srgb,var(--b) 13%,var(--card))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:780px;margin:0 auto;padding:0 max(3vw,12px)}
+h1,h2,.jua{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400}
+button,input{font:inherit;color:inherit}
+button,input,label{touch-action:manipulation}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 10px;background:color-mix(in srgb,var(--ink) 7%,var(--card));font-weight:500;white-space:nowrap}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--jade);color:#fff;padding:8px 0}
+.top .wrap{display:flex;align-items:center;gap:8px}
+.top h1{margin:0;font-size:clamp(22px,5vw,32px);line-height:1.1;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.fan{width:40px;height:32px;flex:none}
+.hdc{margin-left:auto;display:flex;align-items:center;gap:6px}
+.hdc label{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;white-space:nowrap}
+.hdc input{width:76px;height:40px;border-radius:10px;border:0;padding:0 8px;font-size:16px;text-align:right;color:#2b2230;background:#fff}
+.hdc button{background:rgba(255,255,255,.2);color:#fff;min-height:40px}
+#confirm{background:#0b5e50;color:#fff;padding:8px 0}
+#confirm .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}
+#confirm[hidden]{display:none}
+#confirm button{min-height:40px;background:rgba(255,255,255,.2);color:#fff}
+#confirm .yes{background:#fff;color:#c2410c}
+@media(max-width:400px){.fan{display:none}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <h1><svg class="fan" viewBox="0 0 58 44" aria-hidden="true"><g stroke="#0b5e50" stroke-width="1.5"><rect x="6" y="8" width="22" height="32" rx="4" fill="#ffd1cb" transform="rotate(-16 17 24)"/><rect x="18" y="4" width="22" height="32" rx="4" fill="#fff"/><rect x="30" y="8" width="22" height="32" rx="4" fill="#cddaff" transform="rotate(16 41 24)"/></g><circle cx="29" cy="20" r="6" fill="#ffc23d"/><circle cx="29" cy="20" r="2.4" fill="#fff"/></svg>티츄 점수판</h1>
+    <div class="hdc">
+      <label for="target">목표 <input id="target" type="number" min="100" step="50" inputmode="numeric"></label>
+      <button id="newg" type="button">새 게임</button>
+    </div>
+  </div>
+</header>
+<div id="confirm" hidden><div class="wrap"><span>기록을 모두 지우고 새로 시작할까요?</span><button class="yes" id="cyes" type="button">지우고 시작</button><button id="cno" type="button">취소</button></div></div>
+
+<style>
+.board{padding-top:10px}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:stretch}
+.team{border-radius:22px;padding:10px 14px 12px;position:relative;background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,currentColor 9%,transparent) 1.5px,transparent 0);background-size:14px 14px}
+.ta{background-color:var(--as);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--a) 40%,transparent)}
+.tb{background-color:var(--bs);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--b) 40%,transparent)}
+.tnr{display:flex;align-items:center;gap:6px;padding-right:44px}
+.badge{width:24px;height:24px;flex:none}
+.tname{font-family:Jua,sans-serif;font-size:clamp(17px,3vw,22px);background:transparent;border:0;border-bottom:2px dashed transparent;width:100%;padding:0;border-radius:0}
+.tname:hover,.tname:focus{border-bottom-color:currentColor;outline:0}
+.score{font-family:Jua,sans-serif;font-size:clamp(46px,12vw,92px);line-height:1;margin:6px 0 4px;font-variant-numeric:tabular-nums;transition:transform .35s}
+.ta .score{color:var(--a)}.tb .score{color:var(--b)}
+.score.pop{transform:scale(1.08)}
+.sub{color:var(--mut);font-size:13px;white-space:nowrap}
+.bar{height:10px;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,var(--card));overflow:hidden;margin-top:6px}
+.fill{height:100%;border-radius:999px;transition:width .5s}
+.ta .fill{background:var(--a)}.tb .fill{background:var(--b)}
+.lead{position:absolute;top:10px;right:10px;font-size:12px;font-weight:700;background:var(--gold);color:#3a2a00;border-radius:999px;padding:1px 8px}
+.vs{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;width:3.2em}
+.vs .jua{font-size:20px;color:var(--mut)}
+#gap{font-size:12px;color:var(--mut);line-height:1.3}
+.note{margin:4px 0 0;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<section class="board" aria-label="현재 점수">
+  <div class="wrap">
+    <div class="teams">
+      <div class="team ta">
+        <div class="tnr"><svg class="badge" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="var(--a)"/><circle cx="15" cy="15" r="5" fill="var(--card)"/></svg><input class="tname" id="nameA" maxlength="10" aria-label="A팀 이름" title="눌러서 팀 이름 바꾸기"></div>
+        <div class="score" id="sA">0</div>
+        <div class="sub" id="subA"></div>
+        <div class="bar"><div class="fill" id="fA"></div></div>
+        <span class="lead" id="ldA" hidden>리드</span>
+      </div>
+      <div class="vs"><span class="jua">VS</span><span id="gap"></span></div>
+      <div class="team tb">
+        <div class="tnr"><svg class="badge" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2l3.8 8 8.7 1.1-6.4 6 1.7 8.6L15 21.5l-7.8 4.2 1.7-8.6-6.4-6 8.7-1.1z" fill="var(--b)"/></svg><input class="tname" id="nameB" maxlength="10" aria-label="B팀 이름" title="눌러서 팀 이름 바꾸기"></div>
+        <div class="score" id="sB">0</div>
+        <div class="sub" id="subB"></div>
+        <div class="bar"><div class="fill" id="fB"></div></div>
+        <span class="lead" id="ldB" hidden>리드</span>
+      </div>
+    </div>
+    <p class="note" id="snote" hidden>예시 기록입니다 · 첫 라운드를 기록하면 지워짐</p>
+  </div>
+</section>
+
+<style>
+.play{padding:10px 0 4px}
+.panel{background:var(--card);border-radius:22px;padding:12px 14px 14px;box-shadow:0 0 0 1px var(--line)}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ph h2{margin:0;font-size:22px;line-height:1.2;white-space:nowrap}
+.lab{font-size:13px;color:var(--mut);text-align:right}
+.cards{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.cv{text-align:center;min-width:3.8em;border-radius:14px;padding:2px 8px}
+.cv b{font-family:Jua,sans-serif;font-weight:400;font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}
+.cv.ca{background:var(--as)}.cv.ca b{color:var(--a)}.cv.cb{background:var(--bs)}.cv.cb b{color:var(--b)}
+#slider{-webkit-appearance:none;appearance:none;width:100%;height:14px;border-radius:999px;background:linear-gradient(90deg,var(--a) var(--p),var(--b) var(--p))}
+#slider::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid var(--jade);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+#slider::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--jade)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
+.steps button{font-size:15px;padding:0 2px}
+.off{opacity:.35;pointer-events:none}
+.row{display:grid;grid-template-columns:4.6em repeat(4,minmax(0,1fr));gap:6px;align-items:center;margin-top:8px}
+.row>span{font-family:Jua,sans-serif;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.ra>span{color:var(--a)}.row.rb>span{color:var(--b)}
+.row.ot{grid-template-columns:4.6em repeat(2,minmax(0,1fr))}
+.opt{font-family:Jua,sans-serif;font-weight:400;font-size:18px;font-variant-numeric:tabular-nums}
+.ra .opt{background:var(--as)}.rb .opt{background:var(--bs)}
+.ra .opt.on{background:var(--a);color:#fff}.rb .opt.on{background:var(--b);color:#fff}
+.ot .opt{font-size:16px}
+.row.bn{grid-template-columns:4.6em repeat(3,minmax(0,1fr))}
+.val{font-family:Jua,sans-serif;font-weight:400;font-size:24px;background:var(--card);box-shadow:inset 0 0 0 2px var(--line);font-variant-numeric:tabular-nums}
+.ra .val.on{color:var(--a);box-shadow:inset 0 0 0 2px var(--a)}.rb .val.on{color:var(--b);box-shadow:inset 0 0 0 2px var(--b)}
+.ot .opt.on{background:var(--gold);color:#3a2a00}
+.sep{border:0;border-top:1px dashed var(--line);margin:10px 0 2px}
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:8px;margin-top:12px;align-items:stretch}
+.rv{border-radius:14px;padding:4px 10px;display:flex;flex-direction:column;justify-content:center}
+.rv small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv b{font-family:Jua,sans-serif;font-weight:400;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+.rv.ra{background:var(--as)}.rv.ra b{color:var(--a)}.rv.rb{background:var(--bs)}.rv.rb b{color:var(--b)}
+#rec{min-height:56px;font-size:19px;background:var(--jade);color:#fff;font-family:Jua,sans-serif;font-weight:400;white-space:normal;line-height:1.15}
+.after{font-size:13px;color:var(--mut);text-align:right;margin:6px 0 0}
+@media(max-width:600px){.after{display:none}.res{margin-top:10px}}
+@media(max-width:420px){.row,.row.ot{grid-template-columns:3.6em repeat(4,minmax(0,1fr));gap:5px}.row.ot{grid-template-columns:3.6em repeat(2,minmax(0,1fr))}.row.bn{grid-template-columns:3.6em repeat(3,minmax(0,1fr))}.opt{font-size:16px}.row>span{font-size:15px}.steps button{font-size:14px}}
+@media(min-width:700px){.panel{padding:16px 20px 18px}.cv b{font-size:36px}.opt{font-size:20px;min-height:52px}.rv b{font-size:34px}.steps button{min-height:48px}}
+</style>
+<section class="play" aria-label="라운드 입력">
+  <div class="wrap">
+    <div class="panel">
+      <div class="ph"><h2>라운드 <span id="rn">1</span></h2><span class="lab">보너스 ±100씩 누적 · 숫자 누르면 0</span></div>
+      <div id="cardbox">
+        <div class="cards">
+          <div class="cv ca"><b id="cA">50</b></div>
+          <input type="range" id="slider" min="-25" max="125" step="5" aria-label="A팀 카드 점수">
+          <div class="cv cb"><b id="cB">50</b></div>
+        </div>
+        <div class="steps">
+          <button type="button" data-d="-10">A −10</button><button type="button" data-d="-5">A −5</button><button type="button" data-p="50">50:50</button><button type="button" data-d="5">A +5</button><button type="button" data-d="10">A +10</button>
+        </div>
+      </div>
+      <div class="row ot" id="ot"><span>원투</span><button type="button" class="opt" data-t="0"><span data-tn="0"></span> 원투</button><button type="button" class="opt" data-t="1"><span data-tn="1"></span> 원투</button></div>
+      <div class="row bn ra" data-team="0"><span data-tn="0"></span><button type="button" class="opt" data-v="-100">−100</button><button type="button" class="val" data-v="0" aria-label="보너스 0으로">0</button><button type="button" class="opt" data-v="100">+100</button></div>
+      <div class="row bn rb" data-team="1"><span data-tn="1"></span><button type="button" class="opt" data-v="-100">−100</button><button type="button" class="val" data-v="0" aria-label="보너스 0으로">0</button><button type="button" class="opt" data-v="100">+100</button></div>
+      <div class="res" aria-live="polite">
+        <div class="rv ra"><small data-tn="0"></small><b id="rA">+50</b></div>
+        <div class="rv rb"><small data-tn="1"></small><b id="rB">+50</b></div>
+        <button id="rec" type="button">기록하기</button>
+      </div>
+      <p class="after" id="after"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.hist{padding:18px 0 28px}
+.hist h2{font-size:24px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:500;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n{font-family:Jua,sans-serif;font-size:19px}
+.na{color:var(--a)}.nb{color:var(--b)}
+.tag{display:inline-block;font-size:12px;border-radius:8px;padding:1px 7px;margin:2px 4px 2px 0;white-space:nowrap}
+.ok{background:color-mix(in srgb,var(--jade) 18%,var(--card))}
+.ng{background:color-mix(in srgb,#d6336c 16%,var(--card))}
+.otg{background:color-mix(in srgb,var(--gold) 35%,var(--card))}
+.det{font-size:14px;min-width:9em}
+.cum{color:var(--mut);font-size:14px!important;font-family:"Noto Sans KR",sans-serif!important}
+.del{min-height:34px;font-size:13px}
+.del.sure{background:#d6336c;color:#fff}
+.empty{text-align:center;color:var(--mut);padding:22px}
+.hrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+@media(max-width:600px){th,td{padding:8px 5px}td.n{font-size:17px}th:last-child,td:last-child:not(.empty){display:none}}
+</style>
+<section class="hist" aria-label="라운드 기록">
+  <div class="wrap">
+    <h2>라운드 기록</h2>
+    <div class="scroll"><table id="tbl"></table></div>
+    <div class="hrow"><button id="undo" type="button">마지막 라운드 취소</button><button id="copy" type="button">결과 복사</button></div>
+  </div>
+</section>
+
+<style>
+#win{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,14,24,.55);z-index:20;padding:16px}
+#win[hidden]{display:none}
+.wbox{background:var(--card);border-radius:28px;padding:28px 24px;text-align:center;max-width:380px;width:100%;position:relative;overflow:hidden}
+.wbox h2{font-size:40px;margin:6px 0;line-height:1.1}
+.wbox p{margin:0 0 16px;color:var(--mut)}
+.wbox .hrow{justify-content:center}
+.conf{position:absolute;inset:0;pointer-events:none}
+.conf i{position:absolute;top:-12px;width:9px;height:14px;border-radius:3px;animation:fall 2.4s linear infinite}
+@keyframes fall{to{transform:translateY(420px) rotate(540deg)}}
+</style>
+<div id="win" hidden role="dialog" aria-modal="true" aria-labelledby="wt">
+  <div class="wbox"><div class="conf" id="conf"></div><svg width="64" height="56" viewBox="0 0 64 56" aria-hidden="true"><path d="M8 18l12 10 12-22 12 22 12-10-6 30H14z" fill="var(--gold)" stroke="#b7860b" stroke-width="2" stroke-linejoin="round"/><circle cx="32" cy="36" r="5" fill="#fff"/></svg><h2 id="wt"></h2><p id="ws"></p><div class="hrow"><button id="wk" type="button">계속 보기</button><button id="wn" type="button" style="background:var(--jade);color:#fff">새 게임</button></div></div>
+</div>
+
+<script>
+{
+const K='yb-tichu-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sg=n=>n>0?'+'+n:String(n);
+const blank=()=>({cardA:50,oneTwo:-1,bonus:[0,0]});
+const def=()=>({target:1000,names:['A팀','B팀'],rounds:[],cur:blank(),sample:false});
+const sample=()=>{const s=def();s.sample=true;s.rounds=[{cardA:65,oneTwo:-1,bonus:[100,0]},{cardA:50,oneTwo:1,bonus:[0,0]},{cardA:40,oneTwo:-1,bonus:[0,-200]}];return s};
+// v1 기록(선언자·1등 방식)을 v2 형식으로 변환
+const mig=r=>{if(!r||!Array.isArray(r.calls))return{cardA:+r?.cardA||50,oneTwo:r?.oneTwo===0||r?.oneTwo===1?r.oneTwo:-1,bonus:Array.isArray(r?.bonus)?r.bonus.map(Number):[0,0]};const b=[0,0];r.calls.forEach((v,i)=>{if(!v)return;const p=v===1?100:200;b[i<2?0:1]+=r.first===i?p:-p});return{cardA:r.cardA,oneTwo:r.oneTwo&&r.first>=0?(r.first<2?0:1):-1,bonus:b}};
+const norm=d=>{const s=Object.assign(def(),d);s.rounds=(s.rounds||[]).map(mig);s.cur=mig(s.cur&&!Array.isArray(s.cur.calls)?s.cur:blank());delete s.players;return s};
+const load=()=>{try{const j=localStorage.getItem(K);if(j){const d=JSON.parse(j);if(d&&Array.isArray(d.rounds))return norm(d)}}catch(e){}return sample()};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+let S;
+
+const calc=r=>{const ca=r.oneTwo<0?r.cardA:(r.oneTwo===0?200:0),cb=r.oneTwo<0?100-r.cardA:(r.oneTwo===1?200:0);return{a:ca+r.bonus[0],b:cb+r.bonus[1]}};
+const totals=()=>S.rounds.reduce((t,r)=>{const c=calc(r);t.a+=c.a;t.b+=c.b;return t},{a:0,b:0});
+const bl=v=>'보너스 '+sg(v);
+function detail(r){
+  const o=[r.oneTwo>=0?'<span class="tag otg">'+esc(S.names[r.oneTwo])+' 원투</span>':'카드 '+r.cardA+' : '+(100-r.cardA)+' '];
+  r.bonus.forEach((v,i)=>{if(v)o.push('<span class="tag '+(v>0?'ok':'ng')+'">'+esc(S.names[i])+' '+bl(v)+'</span>')});
+  return o.join('');
+}
+
+let last=null;
+function upd(){
+  const c=S.cur,t=totals(),T=S.target;
+  document.querySelectorAll('[data-tn]').forEach(e=>e.textContent=S.names[+e.dataset.tn]);
+  [['A',t.a],['B',t.b]].forEach(([k,v])=>{
+    const el=$('s'+k);el.textContent=v;
+    if(last&&last[k]!==v){el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),350)}
+    $('sub'+k).textContent=v>=T?'목표 달성!':'목표까지 '+(T-v);
+    $('f'+k).style.width=Math.max(0,Math.min(100,v/T*100))+'%';
+  });
+  last={A:t.a,B:t.b};
+  $('ldA').hidden=!(t.a>t.b);$('ldB').hidden=!(t.b>t.a);
+  $('gap').textContent=t.a===t.b?'동점':Math.abs(t.a-t.b)+'점 차';
+  $('snote').hidden=!S.sample;
+  $('rn').textContent=S.sample?1:S.rounds.length+1;
+  $('cardbox').classList.toggle('off',c.oneTwo>=0);
+  $('slider').value=c.cardA;$('slider').style.setProperty('--p',((c.cardA+25)/150*100)+'%');
+  $('cA').textContent=c.cardA;$('cB').textContent=100-c.cardA;
+  document.querySelectorAll('#ot .opt').forEach(b=>{const on=+b.dataset.t===c.oneTwo;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  document.querySelectorAll('.row[data-team]').forEach(rw=>{const i=+rw.dataset.team,v=rw.querySelector('.val');v.textContent=sg(c.bonus[i]);v.classList.toggle('on',c.bonus[i]!==0)});
+  const r=calc(c);
+  $('rA').textContent=sg(r.a);$('rB').textContent=sg(r.b);
+  const base=S.sample?{a:0,b:0}:t;
+  $('after').textContent='기록 후 누적  '+S.names[0]+' '+(base.a+r.a)+' : '+(base.b+r.b)+' '+S.names[1];
+  let ca=0,cb=0;
+  const rows=S.rounds.map((rd,i)=>{const x=calc(rd);ca+=x.a;cb+=x.b;return '<tr><td>'+(i+1)+'</td><td class="det">'+detail(rd)+'</td><td class="n na">'+sg(x.a)+'</td><td class="n nb">'+sg(x.b)+'</td><td class="n cum">'+ca+' : '+cb+'</td><td><button type="button" class="del" data-del="'+i+'">삭제</button></td></tr>'}).join('');
+  $('tbl').innerHTML='<thead><tr><th>R</th><th>내역</th><th class="n">'+esc(S.names[0])+'</th><th class="n">'+esc(S.names[1])+'</th><th class="n">누적</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="empty">아직 기록된 라운드가 없습니다.</td></tr>')+'</tbody>';
+  $('undo').disabled=!S.rounds.length;
+  save();
+}
+
+function checkWin(){
+  const t=totals(),T=S.target;
+  if((t.a>=T||t.b>=T)&&t.a!==t.b){
+    const w=t.a>t.b?0:1,cols=['#ff6f61','#4c7dff','#ffc23d','#14a38b'];
+    $('wt').textContent=S.names[w]+' 승리!';
+    $('ws').textContent=S.names[0]+' '+t.a+' : '+t.b+' '+S.names[1]+' · '+S.rounds.length+'라운드';
+    $('conf').innerHTML=Array.from({length:22},(_,i)=>'<i style="left:'+(i*4.5+2)+'%;background:'+cols[i%4]+';animation-delay:'+(i%7*.3)+'s"></i>').join('');
+    $('win').hidden=false;$('wk').focus();
+  }
+}
+
+function init(){
+  [['nameA',0],['nameB',1]].forEach(([id,i])=>{const e=$(id);e.value=S.names[i];e.addEventListener('input',()=>{S.names[i]=e.value.trim()||['A팀','B팀'][i];upd()})});
+  $('target').value=S.target;
+  $('target').addEventListener('change',e=>{const v=Math.round(+e.target.value/50)*50;S.target=v>=100?v:1000;e.target.value=S.target;upd()});
+  $('slider').addEventListener('input',e=>{S.cur.cardA=+e.target.value;upd()});
+  document.querySelector('.steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.cur.cardA=b.dataset.p?+b.dataset.p:Math.max(-25,Math.min(125,S.cur.cardA+ +b.dataset.d));upd()});
+  $('ot').addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;const t=+b.dataset.t;S.cur.oneTwo=S.cur.oneTwo===t?-1:t;upd()});
+  document.querySelectorAll('.row[data-team]').forEach(rw=>rw.addEventListener('click',e=>{const b=e.target.closest('.opt,.val');if(!b)return;const i=+rw.dataset.team,v=+b.dataset.v;S.cur.bonus[i]=v?S.cur.bonus[i]+v:0;upd()}));
+  $('rec').addEventListener('click',()=>{if(S.sample){S.rounds=[];S.sample=false}S.rounds.push(JSON.parse(JSON.stringify(S.cur)));S.cur=blank();upd();checkWin()});
+  $('undo').addEventListener('click',()=>{S.rounds.pop();upd()});
+  $('tbl').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='정말 삭제';setTimeout(()=>{if(b.isConnected){b.classList.remove('sure');b.textContent='삭제'}},3000);return}S.rounds.splice(+b.dataset.del,1);upd()});
+  $('newg').addEventListener('click',()=>{$('confirm').hidden=!$('confirm').hidden});
+  $('cno').addEventListener('click',()=>{$('confirm').hidden=true});
+  const reset=()=>{S.rounds=[];S.cur=blank();S.sample=false;$('confirm').hidden=true;$('win').hidden=true;upd()};
+  $('cyes').addEventListener('click',reset);$('wn').addEventListener('click',reset);
+  $('wk').addEventListener('click',()=>{$('win').hidden=true});
+  $('copy').addEventListener('click',async()=>{const t=totals();let ca=0,cb=0;const lines=S.rounds.map((r,i)=>{const x=calc(r);ca+=x.a;cb+=x.b;return 'R'+(i+1)+'  '+sg(x.a)+' / '+sg(x.b)+'  (누적 '+ca+' : '+cb+')'});const txt='[티츄 점수] '+S.names[0]+' '+t.a+' : '+t.b+' '+S.names[1]+'\n'+lines.join('\n');const b=$('copy');try{await navigator.clipboard.writeText(txt);b.textContent='복사됨'}catch(e){b.textContent='복사 불가'}setTimeout(()=>b.textContent='결과 복사',1600)});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('win').hidden=true;$('confirm').hidden=true}});
+  upd();
+}
+
+const start=d=>{S=d&&Array.isArray(d.rounds)?norm(d):load();init()};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
